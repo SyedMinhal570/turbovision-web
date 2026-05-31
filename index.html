@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TurboVision Web — Real-Time AI Object Detection</title>
+  <meta name="description" content="YOLOv8 running entirely in-browser via ONNX Runtime Web. No server. No API. Pure edge AI." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="dark-mode">
+
+  <!-- ══════════ BOOT SPLASH ══════════ -->
+  <div id="bootSplash" aria-hidden="true">
+    <div class="splash-inner">
+      <div class="splash-logo">
+        <span class="splash-bolt">⚡</span>
+        <span class="splash-title">TurboVision</span>
+      </div>
+      <div class="splash-bar-wrap">
+        <div class="splash-bar" id="splashBar"></div>
+      </div>
+      <p class="splash-status" id="splashStatus">Initializing ONNX Runtime…</p>
+      <p class="splash-sub">YOLOv8 · WebGL · Web Worker · Zero Server</p>
+    </div>
+  </div>
+
+  <!-- ══════════ KEYBOARD SHORTCUTS MODAL ══════════ -->
+  <div id="shortcutsModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts" hidden>
+    <div class="modal-box">
+      <button class="modal-close" id="closeShortcuts" aria-label="Close">✕</button>
+      <h2>Keyboard Shortcuts</h2>
+      <ul class="shortcuts-list">
+        <li><kbd>Space</kbd> Start / Stop webcam</li>
+        <li><kbd>U</kbd> Upload image</li>
+        <li><kbd>S</kbd> Snapshot</li>
+        <li><kbd>R</kbd> Record / Stop recording</li>
+        <li><kbd>F</kbd> Fullscreen</li>
+        <li><kbd>T</kbd> Toggle theme</li>
+        <li><kbd>↑ / ↓</kbd> Confidence ±5%</li>
+        <li><kbd>?</kbd> This panel</li>
+        <li><kbd>Esc</kbd> Close modal</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ══════════ APP SHELL ══════════ -->
+  <div class="app" id="app">
+
+    <!-- HEADER -->
+    <header>
+      <div class="header-brand">
+        <span class="header-bolt">⚡</span>
+        <div>
+          <h1>TurboVision Web</h1>
+          <p class="header-tagline">YOLOv8 · In-Browser · Zero Latency</p>
+        </div>
+      </div>
+
+      <nav class="header-nav" aria-label="Header controls">
+        <!-- Model selector -->
+        <div class="control-group">
+          <label for="modelSelect">Model</label>
+          <select id="modelSelect" aria-label="Select YOLO model">
+            <option value="yolov8n-fp32.onnx" selected>YOLOv8n — FP32 (12MB)</option>
+          </select>
+        </div>
+
+        <!-- Model status pill -->
+        <div class="model-pill" id="modelPill" aria-live="polite">
+          <span class="pill-dot"></span>
+          <span id="modelPillText">Loading…</span>
+        </div>
+
+        <!-- Shortcuts + Theme -->
+        <button class="icon-btn" id="shortcutsBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">⌨</button>
+        <div class="theme-toggle" title="Toggle dark/light">
+          <label class="switch" aria-label="Toggle theme">
+            <input type="checkbox" id="themeSwitch" />
+            <span class="slider">
+              <span class="slider-icon slider-moon">🌙</span>
+              <span class="slider-icon slider-sun">☀️</span>
+            </span>
+          </label>
+        </div>
+      </nav>
+    </header>
+
+    <!-- CONTROLS -->
+    <section class="controls-panel" aria-label="Detection controls">
+
+      <div class="controls-row controls-row--sliders">
+        <div class="control-group">
+          <label for="confSlider">
+            Confidence
+            <span class="slider-val" id="confVal">40</span>%
+          </label>
+          <div class="range-track">
+            <input type="range" id="confSlider" min="10" max="90" value="40" aria-valuemin="10" aria-valuemax="90" aria-valuenow="40" aria-label="Confidence threshold" />
+            <div class="range-fill" id="confFill"></div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label for="iouSlider">
+            IoU Threshold
+            <span class="slider-val" id="iouVal">45</span>%
+          </label>
+          <div class="range-track">
+            <input type="range" id="iouSlider" min="10" max="90" value="45" aria-valuemin="10" aria-valuemax="90" aria-valuenow="45" aria-label="IoU threshold" />
+            <div class="range-fill" id="iouFill"></div>
+          </div>
+        </div>
+
+        <div class="control-group control-group--classes">
+          <label for="classFilter">Filter Classes</label>
+          <select id="classFilter" multiple size="3" aria-label="Filter object classes" aria-multiselectable="true"></select>
+        </div>
+      </div>
+
+      <div class="controls-row controls-row--buttons">
+        <button id="startBtn" class="btn btn--primary">▶ Start Webcam</button>
+        <button id="stopBtn"  class="btn btn--danger"  disabled>⏹ Stop</button>
+        <button id="uploadBtn" class="btn btn--secondary">📁 Upload Image</button>
+        <input type="file" id="imageFile" accept="image/*" hidden aria-hidden="true" />
+        <button id="snapshotBtn" class="btn btn--secondary">📸 Snapshot</button>
+        <button id="recordBtn"   class="btn btn--secondary" disabled>🔴 Record</button>
+        <button id="fullscreenBtn" class="btn btn--ghost">⛶ Fullscreen</button>
+      </div>
+    </section>
+
+    <!-- MAIN AREA -->
+    <main class="main-container" aria-label="Detection output">
+
+      <!-- VIDEO PANEL -->
+      <div class="video-panel">
+        <div class="video-wrapper" id="videoWrapper">
+          <video id="webcam" autoplay playsinline muted aria-hidden="true"></video>
+          <canvas id="output" aria-label="Detection overlay canvas"></canvas>
+
+          <!-- Idle placeholder -->
+          <div class="placeholder" id="placeholder" aria-live="polite">
+            <div class="placeholder-icon">👁</div>
+            <p>Click <strong>Start Webcam</strong> or <strong>Upload Image</strong></p>
+            <p class="placeholder-hint">Press <kbd>Space</kbd> to begin</p>
+          </div>
+
+          <!-- Live recording badge -->
+          <div class="rec-badge" id="recBadge" hidden aria-live="assertive">
+            <span class="rec-dot"></span> REC
+          </div>
+
+          <!-- Inference overlay: shows on model load -->
+          <div class="inference-overlay" id="inferenceOverlay" hidden>
+            <div class="spinner"></div>
+            <span>Loading model…</span>
+          </div>
+        </div>
+
+        <!-- Status bar -->
+        <div class="status-bar" id="status" aria-live="polite">Initializing…</div>
+      </div>
+
+      <!-- SIDE PANEL -->
+      <aside class="side-panel" aria-label="Performance and detection info">
+
+        <!-- Performance card -->
+        <div class="card metrics-card">
+          <h2 class="card-title">
+            <span class="card-title-icon">📊</span> Performance
+          </h2>
+
+          <div class="fps-hero" aria-live="polite">
+            <span id="fpsValue">--</span>
+            <span class="fps-unit">FPS</span>
+          </div>
+
+          <div class="perf-grid" aria-live="polite">
+            <div class="perf-item">
+              <span class="perf-label">Objects</span>
+              <span class="perf-value" id="objCount">--</span>
+            </div>
+            <div class="perf-item">
+              <span class="perf-label">Pre</span>
+              <span class="perf-value" id="tPre">--</span>
+            </div>
+            <div class="perf-item">
+              <span class="perf-label">Inference</span>
+              <span class="perf-value" id="tInf">--</span>
+            </div>
+            <div class="perf-item">
+              <span class="perf-label">Post</span>
+              <span class="perf-value" id="tPost">--</span>
+            </div>
+          </div>
+
+          <div class="chart-label">FPS History</div>
+          <canvas id="fpsChart" width="240" height="72" aria-label="FPS history chart" role="img"></canvas>
+
+          <!-- Timing bar -->
+          <div class="timing-bar-wrap" aria-label="Timing breakdown">
+            <div class="timing-bar-seg" id="tBarPre"  title="Preprocess"></div>
+            <div class="timing-bar-seg" id="tBarInf"  title="Inference"></div>
+            <div class="timing-bar-seg" id="tBarPost" title="Postprocess"></div>
+          </div>
+          <div class="timing-legend">
+            <span class="tl-dot tl-pre"></span>Pre
+            <span class="tl-dot tl-inf"></span>Inf
+            <span class="tl-dot tl-post"></span>Post
+          </div>
+        </div>
+
+        <!-- Detections card -->
+        <div class="card detections-card">
+          <h2 class="card-title">
+            <span class="card-title-icon">🎯</span> Detections
+            <span class="badge" id="detBadge">0</span>
+          </h2>
+          <div id="objectsList" aria-live="polite" aria-atomic="true">
+            <span class="empty-state">Nothing detected yet</span>
+          </div>
+        </div>
+
+      </aside>
+    </main>
+
+    <!-- FOOTER -->
+    <footer>
+      <span>TurboVision Web &mdash; 100% client-side &middot; YOLOv8n FP32 &middot; ONNX Runtime Web 1.19.2</span>
+      <span>Built with ❤️ &amp; zero servers</span>
+    </footer>
+
+  </div><!-- /.app -->
+
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

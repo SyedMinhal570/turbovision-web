@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+venv/
+env/
+.venv/
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment (your venv folder)
+venv/
+.venv/
+
+# ONNX model files (large — optional: comment out if you want to push them)
+model/*.onnx
+
+# PyTorch weights (large — don't push these)
+*.pt
+*.pth
+*.weights
+
+# ONNX data shards
+*.onnx.data
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# Node (if ever used)
+node_modules/
+npm-debug.log*
+
+# Logs
+*.log
+
+# Env files
+.env
+.env.local
+
+# Test outputs
+*.png
+*.webm
+*.mp4
